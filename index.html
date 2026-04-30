@@ -24,14 +24,19 @@
       pointer-events: none;
     }
 
-    #flipBtn {
+    button {
       position: absolute;
       bottom: 20px;
-      left: 20px;
-      padding: 10px 15px;
-      font-size: 16px;
+      padding: 10px 14px;
+      font-size: 14px;
       z-index: 10;
+      border: none;
+      border-radius: 8px;
     }
+
+    #flipBtn { left: 20px; }
+    #photoBtn { left: 140px; }
+    #videoBtn { left: 240px; background: red; color: white; }
   </style>
 </head>
 
@@ -39,51 +44,99 @@
 
 <video id="video" autoplay playsinline></video>
 <canvas id="canvas"></canvas>
-<button id="flipBtn">Cambiar cámara</button>
+
+<button id="flipBtn">Flip</button>
+<button id="photoBtn">📸 Foto</button>
+<button id="videoBtn">🎥 Video</button>
 
 <script>
 const video = document.getElementById('video');
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
-let currentFacingMode = "user";
 let stream;
+let currentFacingMode = "user";
 let isReady = false;
 
+// VIDEO RECORDING
+let mediaRecorder;
+let recordedChunks = [];
+let isRecording = false;
+
 function startCamera() {
-  if (stream) {
-    stream.getTracks().forEach(track => track.stop());
-  }
+  if (stream) stream.getTracks().forEach(t => t.stop());
 
   navigator.mediaDevices.getUserMedia({
     video: { facingMode: currentFacingMode },
-    audio: false
-  })
-  .then(s => {
+    audio: true
+  }).then(s => {
     stream = s;
     video.srcObject = stream;
     video.play();
-  })
-  .catch(err => {
-    console.error("Error cámara:", err);
   });
 }
 
-// cambiar cámara
-document.getElementById("flipBtn").addEventListener("click", () => {
+// FLIP CAMERA
+document.getElementById("flipBtn").onclick = () => {
   currentFacingMode = currentFacingMode === "user" ? "environment" : "user";
   startCamera();
-});
+};
 
-// ajustar canvas cuando el video ya tenga tamaño
+// PHOTO
+document.getElementById("photoBtn").onclick = () => {
+  const link = document.createElement("a");
+  link.download = "vintage-photo.jpg";
+  link.href = canvas.toDataURL("image/jpeg", 0.9);
+  link.click();
+};
+
+// VIDEO
+document.getElementById("videoBtn").onclick = () => {
+  if (!isRecording) startRecording();
+  else stopRecording();
+};
+
+function startRecording() {
+  recordedChunks = [];
+
+  mediaRecorder = new MediaRecorder(stream, {
+    mimeType: "video/webm"
+  });
+
+  mediaRecorder.ondataavailable = e => {
+    if (e.data.size > 0) recordedChunks.push(e.data);
+  };
+
+  mediaRecorder.onstop = () => {
+    const blob = new Blob(recordedChunks, { type: "video/webm" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "vintage-video.webm";
+    a.click();
+  };
+
+  mediaRecorder.start();
+  isRecording = true;
+  document.getElementById("videoBtn").innerText = "⏹ Stop";
+}
+
+function stopRecording() {
+  mediaRecorder.stop();
+  isRecording = false;
+  document.getElementById("videoBtn").innerText = "🎥 Video";
+}
+
+// CANVAS SIZE
 video.addEventListener('loadedmetadata', () => {
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   isReady = true;
-  render(); // 🔥 IMPORTANTE: iniciar aquí
+  render();
 });
 
-// filtro vintage
+// FILTER
 function applyFilter(frame) {
   const data = frame.data;
 
@@ -92,18 +145,15 @@ function applyFilter(frame) {
     let g = data[i+1];
     let b = data[i+2];
 
-    // brillo + contraste suave
     r = r * 0.8 + 10;
     g = g * 0.8 + 10;
     b = b * 0.8 + 10;
 
-    // desaturación
     let avg = (r + g + b) / 3;
     r = r * 0.6 + avg * 0.4;
     g = g * 0.6 + avg * 0.4;
     b = b * 0.6 + avg * 0.4;
 
-    // tinte verdoso vintage
     g += 8;
     b += 5;
 
@@ -115,7 +165,7 @@ function applyFilter(frame) {
   return frame;
 }
 
-// loop
+// LOOP
 function render() {
   if (!isReady) return;
 
@@ -128,7 +178,6 @@ function render() {
   requestAnimationFrame(render);
 }
 
-// iniciar cámara
 startCamera();
 </script>
 
